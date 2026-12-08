@@ -38,6 +38,22 @@ import OutputSchema from "@/schema/output";
 import StatusSchema from "@/schema/status";
 import { RecapPdf } from "@/model/recap";
 
+const parseTelecomValue = (value: unknown): number | undefined => {
+  const amount = Number(value ?? 0);
+  return Number.isSafeInteger(amount) && amount >= 0 ? amount : undefined;
+};
+
+const syncTelecomValueForActivity = async (
+  period: string,
+  activityId: string,
+  telecomValue: number,
+) => {
+  await ContractSchema.updateMany(
+    { period, "activities._id": activityId },
+    { $set: { "activities.$.telecomValue": telecomValue } },
+  );
+};
+
 export const getContracts = async (
   period: string = "",
   status: string = "",
@@ -66,12 +82,37 @@ export const getContracts = async (
     period: "descending",
   });
 
+  const contractsWithoutPhoneNumber = contracts.filter(
+    ({ partner }) => !partner.phoneNumber?.trim(),
+  );
+  const partnerIds = [
+    ...new Set(
+      contractsWithoutPhoneNumber.map((contract) =>
+        contract.partner._id.toString(),
+      ),
+    ),
+  ];
+  const partners = partnerIds.length
+    ? await PartnerSchema.find({ _id: { $in: partnerIds } }).select([
+        "phoneNumber",
+      ])
+    : [];
+  const phoneNumbersByPartnerId = new Map(
+    partners.map((partner) => [partner._id.toString(), partner.phoneNumber]),
+  );
+
   const transformedContracts = contracts.map((item, index) => {
     const limit = checkRateLimits(item, limits);
     const hasSpecial = item.activities.some((activity) => activity.isSpecial);
+    const contract = item.toObject();
+
+    if (!contract.partner.phoneNumber?.trim()) {
+      contract.partner.phoneNumber =
+        phoneNumbersByPartnerId.get(contract.partner._id.toString()) ?? null;
+    }
 
     return {
-      ...item.toObject(),
+      ...contract,
       ...limit,
       index: index + 1,
       hasSpecial: hasSpecial,
@@ -126,6 +167,15 @@ export const storeContractByActivity = async (
   payload: ContractByActivityPayload,
   claims: JWT,
 ): Promise<Result<Contract[]>> => {
+  const telecomValue = parseTelecomValue(payload.activity.telecomValue);
+  if (telecomValue === undefined) {
+    return {
+      data: null,
+      message: "Telecom value must be a non-negative integer",
+      code: 400,
+    };
+  }
+
   if (claims.position !== "ANGGOTA" && claims.team !== "TU") {
     return {
       data: null,
@@ -166,7 +216,7 @@ export const storeContractByActivity = async (
   const partnerIds = payload.partners.map((item) => item.partnerId);
   const partners = await PartnerSchema.find({
     _id: { $in: partnerIds },
-  }).select(["name", "nik", "address"]);
+  }).select(["name", "nik", "address", "phoneNumber"]);
 
   const existingContracts = await ContractSchema.find({
     "partner._id": { $in: partnerIds },
@@ -219,6 +269,7 @@ export const storeContractByActivity = async (
       const activity = {
         ...restActivityPayload,
         ...activityDb.toObject(),
+        telecomValue,
         volume: item.volume,
         total: item.volume * payload.activity.rate,
         createdBy: activityDb.team,
@@ -239,6 +290,7 @@ export const storeContractByActivity = async (
                 activity.total -
                 existingActivity.total,
               "activities.$": { ...activity, cost: existingActivity.cost },
+              "partner.phoneNumber": partner.phoneNumber,
             },
           };
 
@@ -257,6 +309,7 @@ export const storeContractByActivity = async (
             $push: { activities: activity },
             $set: {
               grandTotal: existingContract.grandTotal + activity.total,
+              "partner.phoneNumber": partner.phoneNumber,
             },
           };
 
@@ -306,6 +359,11 @@ export const storeContractByActivity = async (
   }
 
   await ContractSchema.bulkWrite(bulkOps);
+  await syncTelecomValueForActivity(
+    payload.contract.period,
+    activityDb._id.toString(),
+    telecomValue,
+  );
 
   const contracts = await ContractSchema.find({
     "partner._id": { $in: partnerIds },
@@ -332,6 +390,17 @@ export const storeContract = async (
   payload: ContractPayload,
   claims: JWT,
 ): Promise<Result<Contract>> => {
+  const telecomValues = payload.activities.map((activity) =>
+    parseTelecomValue(activity.telecomValue),
+  );
+  if (telecomValues.some((value) => value === undefined)) {
+    return {
+      data: null,
+      message: "Telecom value must be a non-negative integer",
+      code: 400,
+    };
+  }
+
   if (claims.position !== "ANGGOTA" && claims.team !== "TU") {
     return {
       data: null,
@@ -380,7 +449,7 @@ export const storeContract = async (
 
   const partner = await PartnerSchema.findById(
     payload.partner.partnerId,
-  ).select(["name", "nik", "address"]);
+  ).select(["name", "nik", "address", "phoneNumber"]);
 
   if (!partner) {
     return {
@@ -405,7 +474,7 @@ export const storeContract = async (
   }
 
   const activities = payload.activities
-    .map((itemPayload) => {
+    .map((itemPayload, index) => {
       const { activityId, ...restPayload } = itemPayload;
       const itemDb = activitiesDb.find(
         (found) => found._id.toString() === activityId,
@@ -414,6 +483,7 @@ export const storeContract = async (
         ? {
             ...restPayload,
             ...itemDb.toObject(),
+            telecomValue: telecomValues[index] ?? 0,
             total: restPayload.volume * restPayload.rate,
             createdBy: itemDb.team,
           }
@@ -472,6 +542,7 @@ export const storeContract = async (
           {
             $set: {
               grandTotal: existingContract.grandTotal + newGrandTotal,
+              "partner.phoneNumber": partner.phoneNumber,
             },
             $push: { activities: newActivities },
           },
@@ -507,6 +578,7 @@ export const storeContract = async (
             },
             $set: {
               "activities.$": activity,
+              "partner.phoneNumber": partner.phoneNumber,
             },
           };
 
@@ -538,6 +610,7 @@ export const storeContract = async (
         {
           $set: {
             grandTotal: existingContract.grandTotal + grandTotal,
+            "partner.phoneNumber": partner.phoneNumber,
           },
           $push: { activities: activities },
         },
@@ -549,6 +622,17 @@ export const storeContract = async (
   } else {
     contract = await ContractSchema.create(data);
   }
+
+  await Promise.all(
+    activities.map((activity) =>
+      syncTelecomValueForActivity(
+        payload.contract.period,
+        activity._id.toString(),
+        Number(activity.telecomValue),
+      ),
+    ),
+  );
+
   let limit;
   if (contract) {
     limit = checkRateLimits(contract, limits);
@@ -653,6 +737,15 @@ export const updateContractActivity = async (
   activity.volume = payload.volume;
   activity.rate = payload.rate;
   activity.hasTelecom = payload.hasTelecom;
+  const telecomValue = parseTelecomValue(payload.telecomValue);
+  if (telecomValue === undefined) {
+    return {
+      data: null,
+      message: "Telecom value must be a non-negative integer",
+      code: 400,
+    };
+  }
+  activity.telecomValue = telecomValue;
   activity.total = total;
 
   const contract = await ContractSchema.findOneAndUpdate(
@@ -671,6 +764,12 @@ export const updateContractActivity = async (
     {
       upsert: true,
     },
+  );
+
+  await syncTelecomValueForActivity(
+    existingContract.period,
+    activity._id.toString(),
+    telecomValue,
   );
 
   return {
@@ -1254,6 +1353,7 @@ export const getContractActivityDetail = async (
         startDate: activity.startDate,
         endDate: activity.endDate,
         hasTelecom: activity.hasTelecom,
+        telecomValue: activity.telecomValue ?? null,
         status: activity.status,
       },
     ];
@@ -1272,6 +1372,7 @@ export const getContractActivityDetail = async (
     (item) =>
       item.rate == first.rate &&
       item.hasTelecom == first.hasTelecom &&
+      item.telecomValue == first.telecomValue &&
       new Date(item.startDate).getTime() == new Date(first.startDate).getTime() &&
       new Date(item.endDate).getTime() == new Date(first.endDate).getTime(),
   );
@@ -1283,6 +1384,7 @@ export const getContractActivityDetail = async (
         startDate: first.startDate,
         endDate: first.endDate,
         hasTelecom: first.hasTelecom,
+        telecomValue: first.telecomValue,
       },
       partners: partners.map(({ partnerId, volume, status }) => ({
         partnerId,

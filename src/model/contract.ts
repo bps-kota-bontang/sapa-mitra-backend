@@ -12,7 +12,10 @@ export type Contract = {
   number: string;
   period: YearMonth;
   authority: Authority;
-  partner: Pick<Partner, "name" | "nik" | "address" | "accountNumber"> &
+  partner: Pick<
+    Partner,
+    "name" | "nik" | "address" | "accountNumber" | "phoneNumber"
+  > &
     Document;
   activities: (Pick<
     Activity,
@@ -23,6 +26,7 @@ export type Contract = {
     volume: number;
     cost: number;
     hasTelecom: boolean;
+    telecomValue?: number;
     rate: number;
     total: number;
     createdBy: Team;
@@ -39,7 +43,7 @@ export type ContractByActivityPayload = {
     activityId: string;
   } & Pick<
     Contract["activities"][number],
-    "startDate" | "endDate" | "hasTelecom" | "rate"
+    "startDate" | "endDate" | "hasTelecom" | "telecomValue" | "rate"
   >;
   contract: Pick<Contract, "period">;
   partners: [
@@ -59,7 +63,12 @@ export type ContractPayload = {
       activityId: string;
     } & Pick<
       Contract["activities"][number],
-      "startDate" | "endDate" | "volume" | "rate" | "hasTelecom"
+      | "startDate"
+      | "endDate"
+      | "volume"
+      | "rate"
+      | "hasTelecom"
+      | "telecomValue"
     >,
   ];
 };
@@ -80,6 +89,7 @@ const byActivity: ContractByActivityPayload = {
     endDate: new Date(),
     rate: 1000,
     hasTelecom: true,
+    telecomValue: 0,
   },
 };
 
@@ -98,6 +108,7 @@ const byPartner: ContractPayload = {
       volume: 1,
       rate: 1000,
       hasTelecom: true,
+      telecomValue: 0,
     },
   ],
 };
@@ -106,7 +117,12 @@ export type UpdateContractActivityPayload = {
   volume: number;
 } & Pick<
   Contract["activities"][number],
-  "startDate" | "endDate" | "code" | "rate" | "hasTelecom"
+  | "startDate"
+  | "endDate"
+  | "code"
+  | "rate"
+  | "hasTelecom"
+  | "telecomValue"
 >;
 
 export type UpdateContractPayload = {
@@ -165,4 +181,5 @@ export const contractActivityPayload: UpdateContractActivityPayload = {
   rate: 200,
   code: "ACT-001",
   hasTelecom: true,
+  telecomValue: 0,
 };

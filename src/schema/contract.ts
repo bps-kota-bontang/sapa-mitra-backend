@@ -18,6 +18,7 @@ export const contractSchema = new Schema<Contract>(
         nik: { type: String, required: true },
         address: { type: String, required: true },
         accountNumber: { type: String, required: false },
+        phoneNumber: { type: String, required: false, default: null },
       },
     },
     activities: [
@@ -39,6 +40,7 @@ export const contractSchema = new Schema<Contract>(
           total: { type: Number, required: true },
           cost: { type: Number, required: false, default: 0 },
           hasTelecom: { type: Boolean, required: true, default: false },
+          telecomValue: { type: Number, required: false, min: 0 },
           createdBy: {
             type: String,
             required: true,

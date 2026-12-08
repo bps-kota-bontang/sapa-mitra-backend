@@ -3,6 +3,7 @@ import { JWT } from "@/model/jwt";
 import { Partner } from "@/model/partner";
 import { Result } from "@/model/result";
 import PartnerSchema from "@/schema/partner";
+import ContractSchema from "@/schema/contract";
 import { parse } from "csv-parse/sync";
 
 export const getPartners = async (
@@ -62,7 +63,7 @@ export const storePartner = async (
 export const downloadPartner = async (year: number): Promise<Result<any>> => {
   const partners = await PartnerSchema.find({
     year: year,
-  }).select(["name", "nik", "address", "accountNumber", "year"]);
+  }).select(["name", "nik", "address", "phoneNumber", "accountNumber", "year"]);
 
   const file = convertToCsv(partners);
 
@@ -112,16 +113,21 @@ export const uploadPartner = async (
   console.log(`Total records to process: ${data.length}`);
 
   const ops = data.map((item: any) => {
-    if (item._id) {
+    const partner = { ...item };
+    if (Object.prototype.hasOwnProperty.call(item, "phoneNumber")) {
+      partner.phoneNumber = String(item.phoneNumber ?? "").trim() || null;
+    }
+
+    if (partner._id) {
       return {
         updateOne: {
-          filter: { _id: item._id },
-          update: { $set: item },
+          filter: { _id: partner._id },
+          update: { $set: partner },
         },
       };
     } else {
       return {
-        insertOne: { document: item },
+        insertOne: { document: partner },
       };
     }
   });
@@ -173,10 +179,30 @@ export const updatePartner = async (
     };
   }
 
-  const partner = await PartnerSchema.findByIdAndUpdate(id, payload, {
+  const updatePayload = { ...payload };
+  if (payload.phoneNumber !== undefined) {
+    updatePayload.phoneNumber = payload.phoneNumber?.trim() || null;
+  }
+
+  const partner = await PartnerSchema.findByIdAndUpdate(id, updatePayload, {
     new: true,
     runValidators: true,
   });
+
+  if (!partner) {
+    return {
+      data: null,
+      message: "Partner not found",
+      code: 404,
+    };
+  }
+
+  if (payload.phoneNumber !== undefined) {
+    await ContractSchema.updateMany(
+      { "partner._id": id },
+      { $set: { "partner.phoneNumber": partner.phoneNumber ?? null } },
+    );
+  }
 
   return {
     data: partner,
