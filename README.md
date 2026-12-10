@@ -58,6 +58,7 @@ APP_REGION="Kota Bontang"
 APP_REGION_CODE="6474"
 JWT_SECRET=password
 JWT_DURATION=3600
+PUBLIC_API_KEY=replace-with-a-secret-api-key
 MONGO_URI=mongodb://sapa-mitra-mongo:27017/sapa_mitra_db
 ```
 
@@ -103,6 +104,34 @@ Untuk menjalankan di lingkungan _production_ menggunakan Docker pastikan anda te
 | ---------------- | -------- | --- | ------- |
 | ketua@mail.com   | 123456   | TU  | Ketua   |
 | anggota@mail.com | 123456   | TU  | Anggota |
+
+## API Integrasi
+
+Endpoint publik menggunakan API key melalui header `X-API-Key`:
+
+```http
+GET /public/v1/contracts/honor?nik=XXXXXXXXXXXXXXXX
+X-API-Key: <PUBLIC_API_KEY>
+```
+
+`nik` harus berisi 16 karakter. API menggabungkan seluruh kontrak dengan NIK
+tersebut, termasuk mitra yang tercatat pada tahun pendaftaran berbeda, lalu
+mengembalikan total honor per periode bulanan (`YYYY-MM`):
+
+```json
+{
+  "data": {
+    "nik": "XXXXXXXXXXXXXXXX",
+    "periods": [
+      {
+        "period": "2025-01",
+        "honor": 1500000
+      }
+    ]
+  },
+  "message": "Successfully retrieved partner honor by period"
+}
+```
 
 ## Kontribusi
 

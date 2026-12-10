@@ -28,6 +28,7 @@ import {
   updateContractActivityRecap,
   downloadContractActivityRecap,
   getContractPartners,
+  getPartnerHonorByNik,
 } from "@/service/contract";
 import { Hono } from "hono";
 
@@ -454,6 +455,30 @@ publicContract.get("/partners", async (c) => {
   }
 
   const result = await getContractPartners(activityIds);
+
+  return c.json(
+    {
+      data: result.data,
+      message: result.message,
+    },
+    result.code,
+  );
+});
+
+publicContract.get("/honor", async (c) => {
+  const nik = c.req.query("nik")?.trim();
+
+  if (!nik || nik.length !== 16) {
+    return c.json(
+      {
+        data: null,
+        message: "Please provide a valid 16-character nik query parameter",
+      },
+      400,
+    );
+  }
+
+  const result = await getPartnerHonorByNik(nik);
 
   return c.json(
     {

@@ -1797,3 +1797,41 @@ export const getContractPartners = async (
     code: 200,
   };
 };
+
+export type PartnerHonorByPeriod = {
+  nik: string;
+  periods: {
+    period: string;
+    honor: number;
+  }[];
+};
+
+export const getPartnerHonorByNik = async (
+  nik: string,
+): Promise<Result<PartnerHonorByPeriod>> => {
+  const periods = await ContractSchema.aggregate<
+    PartnerHonorByPeriod["periods"][number]
+  >([
+    { $match: { "partner.nik": nik } },
+    {
+      $group: {
+        _id: "$period",
+        honor: { $sum: "$grandTotal" },
+      },
+    },
+    { $sort: { _id: 1 } },
+    {
+      $project: {
+        _id: 0,
+        period: "$_id",
+        honor: 1,
+      },
+    },
+  ]);
+
+  return {
+    data: { nik, periods },
+    message: "Successfully retrieved partner honor by period",
+    code: 200,
+  };
+};
