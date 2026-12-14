@@ -467,6 +467,7 @@ publicContract.get("/partners", async (c) => {
 
 publicContract.get("/honor", async (c) => {
   const nik = c.req.query("nik")?.trim();
+  const period = c.req.query("period")?.trim();
 
   if (!nik || nik.length !== 16) {
     return c.json(
@@ -478,7 +479,17 @@ publicContract.get("/honor", async (c) => {
     );
   }
 
-  const result = await getPartnerHonorByNik(nik);
+  if (period && !/^\d{4}-(0[1-9]|1[0-2])$/.test(period)) {
+    return c.json(
+      {
+        data: null,
+        message: "Please provide period in YYYY-MM format",
+      },
+      400,
+    );
+  }
+
+  const result = await getPartnerHonorByNik(nik, period);
 
   return c.json(
     {

@@ -115,8 +115,17 @@ X-API-Key: <PUBLIC_API_KEY>
 ```
 
 `nik` harus berisi 16 karakter. API menggabungkan seluruh kontrak dengan NIK
-tersebut, termasuk mitra yang tercatat pada tahun pendaftaran berbeda, lalu
-mengembalikan total honor per periode bulanan (`YYYY-MM`):
+tersebut, termasuk mitra yang tercatat pada tahun pendaftaran berbeda. Parameter
+opsional `period=YYYY-MM` dapat digunakan untuk mengambil honor pada satu periode
+bulanan tertentu:
+
+```http
+GET /public/v1/contracts/honor?nik=XXXXXXXXXXXXXXXX&period=2025-01
+X-API-Key: <PUBLIC_API_KEY>
+```
+
+Tanpa parameter `period`, API mengembalikan total honor per periode bulanan
+(`YYYY-MM`):
 
 ```json
 {

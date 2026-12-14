@@ -1808,11 +1808,18 @@ export type PartnerHonorByPeriod = {
 
 export const getPartnerHonorByNik = async (
   nik: string,
+  period?: string,
 ): Promise<Result<PartnerHonorByPeriod>> => {
+  const match: Record<string, string> = { "partner.nik": nik };
+
+  if (period) {
+    match.period = period;
+  }
+
   const periods = await ContractSchema.aggregate<
     PartnerHonorByPeriod["periods"][number]
   >([
-    { $match: { "partner.nik": nik } },
+    { $match: match },
     {
       $group: {
         _id: "$period",
