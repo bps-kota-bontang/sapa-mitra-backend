@@ -63,7 +63,15 @@ export const storePartner = async (
 export const downloadPartner = async (year: number): Promise<Result<any>> => {
   const partners = await PartnerSchema.find({
     year: year,
-  }).select(["name", "nik", "address", "phoneNumber", "accountNumber", "year"]);
+  }).select([
+    "name",
+    "nik",
+    "address",
+    "phoneNumber",
+    "email",
+    "accountNumber",
+    "year",
+  ]);
 
   const file = convertToCsv(partners);
 
@@ -116,6 +124,9 @@ export const uploadPartner = async (
     const partner = { ...item };
     if (Object.prototype.hasOwnProperty.call(item, "phoneNumber")) {
       partner.phoneNumber = String(item.phoneNumber ?? "").trim() || null;
+    }
+    if (Object.prototype.hasOwnProperty.call(item, "email")) {
+      partner.email = String(item.email ?? "").trim() || null;
     }
 
     if (partner._id) {
@@ -182,6 +193,9 @@ export const updatePartner = async (
   const updatePayload = { ...payload };
   if (payload.phoneNumber !== undefined) {
     updatePayload.phoneNumber = payload.phoneNumber?.trim() || null;
+  }
+  if (payload.email !== undefined) {
+    updatePayload.email = payload.email?.trim() || null;
   }
 
   const partner = await PartnerSchema.findByIdAndUpdate(id, updatePayload, {

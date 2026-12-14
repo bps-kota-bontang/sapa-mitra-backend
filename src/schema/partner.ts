@@ -12,6 +12,7 @@ export const partnerSchema = new Schema<Partner>(
     },
     address: { type: String, required: true },
     phoneNumber: { type: String, required: false, default: null },
+    email: { type: String, required: false, default: null },
     accountNumber: { type: String, required: false },
     year: { type: Number, required: true },
   },

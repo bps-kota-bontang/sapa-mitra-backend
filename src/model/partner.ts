@@ -3,6 +3,7 @@ export type Partner = {
   nik: string;
   address: string;
   phoneNumber?: string | null;
+  email?: string | null;
   accountNumber: string;
   year: number;
 };
