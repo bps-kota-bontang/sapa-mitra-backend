@@ -134,7 +134,17 @@ Tanpa parameter `period`, API mengembalikan total honor per periode bulanan
     "periods": [
       {
         "period": "2025-01",
-        "honor": 1500000
+        "grandTotal": 1500000,
+        "activities": [
+          {
+            "code": "PENGOLAHAN",
+            "name": "Pengolahan Survei",
+            "category": "PROCESSING",
+            "unit": "Dokumen",
+            "volume": 50,
+            "total": 1500000
+          }
+        ]
       }
     ]
   },

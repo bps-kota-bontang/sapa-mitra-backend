@@ -1802,7 +1802,15 @@ export type PartnerHonorByPeriod = {
   nik: string;
   periods: {
     period: string;
-    honor: number;
+    grandTotal: number;
+    activities: {
+      code: string;
+      name: string;
+      category: string;
+      unit: string;
+      volume: number;
+      total: number;
+    }[];
   }[];
 };
 
@@ -1816,25 +1824,65 @@ export const getPartnerHonorByNik = async (
     match.period = period;
   }
 
-  const periods = await ContractSchema.aggregate<
-    PartnerHonorByPeriod["periods"][number]
-  >([
-    { $match: match },
-    {
-      $group: {
-        _id: "$period",
-        honor: { $sum: "$grandTotal" },
-      },
-    },
-    { $sort: { _id: 1 } },
-    {
-      $project: {
-        _id: 0,
-        period: "$_id",
-        honor: 1,
-      },
-    },
+  const contracts = await ContractSchema.find(match).select([
+    "period",
+    "grandTotal",
+    "activities",
   ]);
+
+  const periodMap = new Map<
+    string,
+    {
+      grandTotal: number;
+      activities: Map<
+        string,
+        PartnerHonorByPeriod["periods"][number]["activities"][number]
+      >;
+    }
+  >();
+
+  for (const contract of contracts) {
+    const periodData = periodMap.get(contract.period) ?? {
+      grandTotal: 0,
+      activities: new Map(),
+    };
+
+    periodData.grandTotal += contract.grandTotal;
+
+    for (const activity of contract.activities) {
+      const key = [
+        activity.code,
+        activity.name,
+        activity.category,
+        activity.unit,
+      ].join("|");
+      const existing = periodData.activities.get(key);
+
+      if (existing) {
+        existing.volume += activity.volume;
+        existing.total += activity.total;
+      } else {
+        periodData.activities.set(key, {
+          code: activity.code,
+          name: activity.name,
+          category: activity.category,
+          unit: activity.unit,
+          volume: activity.volume,
+          total: activity.total,
+        });
+      }
+    }
+
+    periodMap.set(contract.period, periodData);
+  }
+
+  const periods = Array.from(periodMap.entries())
+    .sort(([periodA], [periodB]) => periodA.localeCompare(periodB))
+    .map(([period, periodData]) => ({
+      period,
+      grandTotal: periodData.grandTotal,
+      activities: Array.from(periodData.activities.values()),
+    }));
 
   return {
     data: { nik, periods },
