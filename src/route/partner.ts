@@ -9,11 +9,26 @@ import {
   uploadPartner,
   deletePartners,
   downloadPartner,
+  getPublicPartners,
 } from "@/service/partner";
 import { Hono } from "hono";
 import { JWT } from "@/model/jwt";
 
 const app = new Hono();
+const publicPartner = new Hono();
+
+publicPartner.get("/", async (c) => {
+  const year = c.req.query("year");
+  const result = await getPublicPartners(year);
+
+  return c.json(
+    {
+      data: result.data,
+      message: result.message,
+    },
+    result.code,
+  );
+});
 
 app.post("/template", async (c) => {
   const result = await downloadTemplate("src/template/partner.csv");
@@ -153,3 +168,4 @@ app.delete("/", async (c) => {
 });
 
 export default app;
+export { publicPartner };

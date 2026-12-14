@@ -29,6 +29,29 @@ export const getPartners = async (
   };
 };
 
+export const getPublicPartners = async (
+  year: string = "",
+): Promise<Result<Pick<Partner, "name" | "nik" | "email" | "year">[]>> => {
+  const queries: any = {};
+
+  if (year) queries.year = year;
+
+  const partners = await PartnerSchema.find(queries)
+    .select(["name", "nik", "email", "year", "-_id"])
+    .sort({ year: -1, _id: 1 });
+
+  return {
+    data: partners.map(({ name, nik, email, year }) => ({
+      name,
+      nik,
+      email: email ?? null,
+      year,
+    })),
+    message: "Successfully retrieved partners",
+    code: 200,
+  };
+};
+
 export const getPartner = async (id: string): Promise<Result<Partner>> => {
   const partner = await PartnerSchema.findById(id);
 

@@ -110,6 +110,31 @@ Untuk menjalankan di lingkungan _production_ menggunakan Docker pastikan anda te
 Endpoint publik menggunakan API key melalui header `X-API-Key`:
 
 ```http
+GET /public/v1/partners?year=2025
+X-API-Key: <PUBLIC_API_KEY>
+```
+
+Parameter `year` bersifat opsional. Tanpa parameter tersebut, API
+mengembalikan mitra dari semua tahun. Respons memuat `name`, `nik`, `email`,
+dan `year`; `email` bernilai `null` bila belum tersedia.
+
+```json
+{
+  "data": [
+    {
+      "name": "Nama Mitra",
+      "nik": "XXXXXXXXXXXXXXXX",
+      "email": null,
+      "year": 2025
+    }
+  ],
+  "message": "Successfully retrieved partners"
+}
+```
+
+API honor mitra:
+
+```http
 GET /public/v1/contracts/honor?nik=XXXXXXXXXXXXXXXX
 X-API-Key: <PUBLIC_API_KEY>
 ```
