@@ -1,5 +1,5 @@
 import { JWT } from "@/model/jwt";
-import { SK, SKPosition, SKStaff } from "@/model/sk";
+import { SK, SKActivityHonorRate, SKHonorRate, SKPosition, SKStaff } from "@/model/sk";
 import { Result } from "@/model/result";
 import ActivitySchema from "@/schema/activity";
 import ContractSchema from "@/schema/contract";
@@ -12,7 +12,7 @@ const teamList = (teams: Team[] | Team | null | undefined): Team[] =>
   Array.isArray(teams) ? teams : teams ? [teams] : [];
 const canAccess = (teams: Team[] | Team | null | undefined, claims: JWT) =>
   Boolean(claims.team) && (claims.team === "TU" || teamList(teams).includes(claims.team as Team));
-const validPositions = ["PENDATAAN", "PEMERIKSAAN", "PENGOLAHAN"] as const;
+const validPositions = ["ENUMERATION", "SUPERVISION", "PROCESSING"] as const;
 
 const loadMainActivity = async (id: string, claims: JWT) => {
   if (!isValidObjectId(id)) return { error: "ID Kegiatan Utama tidak valid", code: 400 as const };
@@ -32,26 +32,51 @@ const normalizeStaff = (rawStaff: unknown): SKStaff[] | null => {
     const source = staff.source === "PARTNER" ? "PARTNER" : staff.source === "MANUAL" ? "MANUAL" : null;
     const name = typeof staff.name === "string" ? staff.name.trim() : "";
     const title = typeof staff.title === "string" ? staff.title.trim() : "";
-    const position = typeof staff.position === "string" ? staff.position : "";
-    if (!source || !name || !title || !validPositions.includes(position as typeof validPositions[number])) return null;
-    let honorRate: number | null = null;
-    if (staff.honorRate !== null && staff.honorRate !== undefined && staff.honorRate !== "") {
-      honorRate = Number(staff.honorRate);
-      if (!Number.isFinite(honorRate) || honorRate < 0) return null;
+    if (!source || !name || !title || !Array.isArray(staff.honorRates)) return null;
+    if (source === "MANUAL" && staff.honorRates.length !== 1) return null;
+    const honorRates: SKHonorRate[] = [];
+    for (const rawRate of staff.honorRates) {
+      if (!rawRate || typeof rawRate !== "object") return null;
+      const rate = rawRate as Record<string, unknown>;
+      const ratePosition = typeof rate.position === "string" ? rate.position : "";
+      const unit = typeof rate.unit === "string" ? rate.unit.trim() : "";
+      if (!validPositions.includes(ratePosition as typeof validPositions[number])) return null;
+      if (!unit) return null;
+      const hasHonorRate = rate.honorRate !== null && rate.honorRate !== undefined && rate.honorRate !== "";
+      const rateValue = Number(rate.honorRate);
+      if (hasHonorRate && (!Number.isFinite(rateValue) || rateValue < 0)) return null;
+
+      if (source === "PARTNER") {
+        if (
+          !rate.activityId ||
+          typeof rate.activityName !== "string" ||
+          typeof rate.activityCode !== "string" ||
+          !hasHonorRate
+        ) return null;
+        honorRates.push({
+          activityId: String(rate.activityId),
+          activityName: rate.activityName,
+          activityCode: rate.activityCode,
+          unit,
+          position: ratePosition as SKPosition,
+          honorRate: rateValue,
+        });
+      } else {
+        if (rate.activityId || rate.activityName || rate.activityCode) return null;
+        honorRates.push({
+          position: ratePosition as SKPosition,
+          unit,
+          ...(hasHonorRate ? { honorRate: rateValue } : {}),
+        });
+      }
     }
-    if (source === "PARTNER" && (!staff.partnerNik || !staff.activityId)) return null;
+    if (source === "PARTNER" && (!staff.partnerNik || !honorRates.length)) return null;
     normalized.push({
       source,
-      ...(source === "PARTNER" ? {
-        partnerNik: String(staff.partnerNik),
-        activityId: String(staff.activityId),
-        activityName: String(staff.activityName ?? ""),
-        activityCode: String(staff.activityCode ?? ""),
-      } : {}),
+      ...(source === "PARTNER" ? { partnerNik: String(staff.partnerNik) } : {}),
       name,
       title,
-      position: position as SKPosition,
-      honorRate,
+      honorRates,
     });
   }
   return normalized;
@@ -75,21 +100,18 @@ export const syncSKStaff = async (mainActivityId: string, claims: JWT): Promise<
   const loaded = await loadMainActivity(mainActivityId, claims);
   if ("error" in loaded) return { data: null, message: loaded.error ?? "Kegiatan Utama tidak ditemukan", code: loaded.code ?? 404 };
   const mainActivity = loaded.mainActivity;
-  const activities = await ActivitySchema.find({ mainActivityId: mainActivity._id }).select("_id name code category year updatedAt").lean();
+  const activities = await ActivitySchema.find({ mainActivityId: mainActivity._id }).select("_id name code unit category year updatedAt").lean();
   const activityById = new Map(activities.map((activity) => [String(activity._id), activity]));
   const ids = [...activityById.keys()];
   if (!ids.length) return { data: [], message: "Belum ada kegiatan pada Kegiatan Utama ini", code: 200 };
 
   const contracts = await ContractSchema.find({ "activities._id": { $in: ids } })
-    .select("period partner activities createdAt updatedAt")
-    .sort({ period: -1, updatedAt: -1, createdAt: -1 })
+    .select("partner activities")
     .lean();
-  const latestByName = new Map<string, {
-    period: string;
-    contractUpdatedAt: number;
-    activityUpdatedAt: number;
-    lineDate: number;
+  const staffByNik = new Map<string, SKStaff>();
+  const rateByPartnerAndActivity = new Map<string, {
     staff: SKStaff;
+    rate: SKActivityHonorRate;
   }>();
   for (const contract of contracts) {
     for (const line of contract.activities ?? []) {
@@ -98,41 +120,52 @@ export const syncSKStaff = async (mainActivityId: string, claims: JWT): Promise<
       if (!activity) continue;
       const partnerNik = String((contract.partner as any)?.nik ?? "").trim();
       if (!partnerNik) continue;
-      const position = activity.category === "ENUMERATION" ? "PENDATAAN"
-        : activity.category === "SUPERVISION" ? "PEMERIKSAAN"
-          : activity.category === "PROCESSING" ? "PENGOLAHAN" : null;
+      const position = activity.category === "ENUMERATION" ? "ENUMERATION"
+        : activity.category === "SUPERVISION" ? "SUPERVISION"
+          : activity.category === "PROCESSING" ? "PROCESSING" : null;
       if (!position) continue;
-      const key = String((contract.partner as any)?.name ?? "")
-        .trim()
-        .replace(/\s+/g, " ")
-        .toLocaleLowerCase("id-ID");
-      const period = String(contract.period ?? "");
-      const contractUpdatedAt = new Date((contract as any).updatedAt ?? (contract as any).createdAt ?? 0).getTime();
-      const activityUpdatedAt = new Date((activity as any).updatedAt ?? 0).getTime();
-      const lineDate = new Date((line as any).startDate ?? 0).getTime();
-      const candidate = {
-        source: "PARTNER" as const,
-        partnerNik,
-        activityId,
-        activityName: activity.name,
-        activityCode: activity.code,
-        name: String((contract.partner as any)?.name ?? "").trim(),
-        title: "Mitra Statistik",
-        position: position as SKPosition,
-        honorRate: Number(line.rate),
-      };
-      if (!candidate.name || !Number.isFinite(candidate.honorRate)) continue;
-      const current = latestByName.get(key);
-      const isNewer = !current || period > current.period
-        || (period === current.period && contractUpdatedAt > current.contractUpdatedAt)
-        || (period === current.period && contractUpdatedAt === current.contractUpdatedAt && activityUpdatedAt > current.activityUpdatedAt)
-        || (period === current.period && contractUpdatedAt === current.contractUpdatedAt && activityUpdatedAt === current.activityUpdatedAt && lineDate > current.lineDate);
-      if (key && isNewer) {
-        latestByName.set(key, { period, contractUpdatedAt, activityUpdatedAt, lineDate, staff: candidate });
+      const name = String((contract.partner as any)?.name ?? "").trim();
+      const rateValue = Number(line.rate);
+      const unit = String((line as any).unit ?? activity.unit ?? "").trim();
+      if (!name || !unit || !Number.isFinite(rateValue) || rateValue < 0) continue;
+
+      let staff = staffByNik.get(partnerNik);
+      if (!staff) {
+        staff = {
+          source: "PARTNER",
+          partnerNik,
+          name,
+          title: "Mitra Statistik",
+          honorRates: [],
+        };
+        staffByNik.set(partnerNik, staff);
+      }
+
+      const key = JSON.stringify([partnerNik, activityId]);
+      const existing = rateByPartnerAndActivity.get(key);
+      if (!existing || rateValue > existing.rate.honorRate) {
+        const rate: SKActivityHonorRate = {
+          activityId,
+          activityName: activity.name,
+          activityCode: activity.code,
+          unit,
+          position: position as SKPosition,
+          honorRate: rateValue,
+        };
+        rateByPartnerAndActivity.set(key, { staff, rate });
       }
     }
   }
-  const data = [...latestByName.values()].map(({ staff }) => staff)
+  for (const { staff, rate } of rateByPartnerAndActivity.values()) {
+    staff.honorRates.push(rate);
+  }
+  const data = [...staffByNik.values()]
+    .map((staff) => ({
+      ...staff,
+      honorRates: staff.honorRates.sort((a, b) =>
+        ("activityName" in a ? a.activityName : "").localeCompare("activityName" in b ? b.activityName : ""),
+      ),
+    }))
     .sort((a, b) => a.name.localeCompare(b.name));
   return { data, message: "Data petugas SPK berhasil disinkronkan", code: 200 };
 };

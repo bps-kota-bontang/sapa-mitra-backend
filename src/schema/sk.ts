@@ -13,13 +13,18 @@ const skSchema = new Schema<SK>(
       {
         source: { type: String, required: true, enum: ["PARTNER", "MANUAL"] },
         partnerNik: { type: String, required: false },
-        activityId: { type: String, required: false },
-        activityName: { type: String, required: false },
-        activityCode: { type: String, required: false },
+        honorRates: [
+          {
+            activityId: { type: String, required: false },
+            activityName: { type: String, required: false },
+            activityCode: { type: String, required: false },
+            unit: { type: String, required: true, trim: true },
+            position: { type: String, required: true, enum: ["ENUMERATION", "SUPERVISION", "PROCESSING"] },
+            honorRate: { type: Number, required: false, min: 0 },
+          },
+        ],
         name: { type: String, required: true, trim: true },
-        position: { type: String, required: true, enum: ["PENDATAAN", "PEMERIKSAAN", "PENGOLAHAN"] },
         title: { type: String, required: true, trim: true },
-        honorRate: { type: Number, required: false, default: null, min: 0 },
       },
     ],
     createdBy: { type: String, required: true },
