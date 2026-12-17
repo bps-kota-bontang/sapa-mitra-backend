@@ -1,8 +1,52 @@
-import { isValidStructure } from "@/common/utils";
-import { Configuration } from "@/model/configuration";
+import { isValidStructure, region } from "@/common/utils";
+import { Configuration, SKConfiguration } from "@/model/configuration";
 import { JWT } from "@/model/jwt";
 import { Result } from "@/model/result";
 import ConfigurationSchema from "@/schema/configuration";
+
+const normalizeConfigurationValue = (
+  name: string,
+  rawValue: unknown
+): unknown | null => {
+  if (name === "AUTHORITY") {
+    return isValidStructure(rawValue, ["name", "nip", "address"])
+      ? {
+          name: (rawValue as any).name,
+          nip: (rawValue as any).nip,
+          address: (rawValue as any).address,
+        }
+      : null;
+  }
+  if (name === "REGION") return typeof rawValue === "string" ? rawValue : null;
+  if (name === "RATE") {
+    return isValidStructure(rawValue, ["enumeration", "supervision", "processing"])
+      ? {
+          enumeration: (rawValue as any).enumeration,
+          supervision: (rawValue as any).supervision,
+          processing: (rawValue as any).processing,
+        }
+      : null;
+  }
+  if (name === "SK") {
+    const value = rawValue as Partial<SKConfiguration> | null;
+    if (
+      !value ||
+      typeof value.headName !== "string" ||
+      typeof value.headNip !== "string" ||
+      !Array.isArray(value.considering) ||
+      !value.considering.every((item) => typeof item === "string") ||
+      typeof value.budgetReference !== "string"
+    ) return null;
+
+    return {
+      headName: value.headName.trim(),
+      headNip: value.headNip.trim(),
+      considering: value.considering.map((item) => item.trim()).filter(Boolean),
+      budgetReference: value.budgetReference.trim(),
+    };
+  }
+  return null;
+};
 
 export const getConfigurations = async (): Promise<
   Result<Configuration<any>[]>
@@ -20,9 +64,21 @@ export const getConfiguration = async (
   name: string
 ): Promise<Result<Configuration<any>>> => {
   const configuration = await ConfigurationSchema.findOne({ name: name });
+  const storedValue = configuration?.value;
+  const data = name === "SK"
+    ? {
+        ...(configuration?.toObject() ?? { name: "SK" }),
+        value: {
+          ...(storedValue && typeof storedValue === "object" && !Array.isArray(storedValue)
+            ? storedValue
+            : {}),
+          appRegion: region,
+        },
+      }
+    : configuration;
 
   return {
-    data: configuration,
+    data,
     message: "Successfully retrieved configuration",
     code: 200,
   };
@@ -40,31 +96,7 @@ export const storeConfiguration = async (
     };
   }
 
-  let value;
-
-  if (payload.name === "AUTHORITY") {
-    value = isValidStructure(payload.value, ["name", "nip", "address"])
-      ? {
-          name: payload.value.name,
-          nip: payload.value.nip,
-          address: payload.value.address,
-        }
-      : null;
-  } else if (payload.name === "REGION") {
-    value = typeof payload.value === "string" ? payload.value : null;
-  } else if (payload.name === "RATE") {
-    value = isValidStructure(payload.value, [
-      "enumeration",
-      "supervision",
-      "processing",
-    ])
-      ? {
-          enumeration: payload.value.enumeration,
-          supervision: payload.value.supervision,
-          processing: payload.value.processing,
-        }
-      : null;
-  }
+  const value = normalizeConfigurationValue(payload.name, payload.value);
 
   if (!value) {
     return {
@@ -99,31 +131,7 @@ export const updateConfiguration = async (
     };
   }
 
-  let value;
-
-  if (name === "AUTHORITY") {
-    value = isValidStructure(payload.value, ["name", "nip", "address"])
-      ? {
-          name: payload.value.name,
-          nip: payload.value.nip,
-          address: payload.value.address,
-        }
-      : null;
-  } else if (name === "REGION") {
-    value = typeof payload.value === "string" ? payload.value : null;
-  } else if (name === "RATE") {
-    value = isValidStructure(payload.value, [
-      "enumeration",
-      "supervision",
-      "processing",
-    ])
-      ? {
-          enumeration: payload.value.enumeration,
-          supervision: payload.value.supervision,
-          processing: payload.value.processing,
-        }
-      : null;
-  }
+  const value = normalizeConfigurationValue(name, payload.value);
 
   if (!value) {
     return {

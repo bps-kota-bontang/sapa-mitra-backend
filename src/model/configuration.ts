@@ -1,4 +1,11 @@
-export type TypeConfiguration = "AUTHORITY" | "REGION" | "RATE";
+export type TypeConfiguration = "AUTHORITY" | "REGION" | "RATE" | "SK";
+
+export interface SKConfiguration {
+  headName: string;
+  headNip: string;
+  considering: string[];
+  budgetReference: string;
+}
 
 export interface Limits {
   enumeration: string;

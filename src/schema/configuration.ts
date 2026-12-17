@@ -7,7 +7,7 @@ export const configurationSchema = new Schema<Configuration<any>>(
       type: String,
       required: true,
       unique: true,
-      enum: ["AUTHORITY", "REGION", "RATE"],
+      enum: ["AUTHORITY", "REGION", "RATE", "SK"],
     },
     value: {
       type: Schema.Types.Mixed,
