@@ -32,7 +32,6 @@ const normalizeConfigurationValue = (
     if (
       !value ||
       typeof value.headName !== "string" ||
-      typeof value.headNip !== "string" ||
       !Array.isArray(value.considering) ||
       !value.considering.every((item) => typeof item === "string") ||
       typeof value.budgetReference !== "string"
@@ -40,7 +39,6 @@ const normalizeConfigurationValue = (
 
     return {
       headName: value.headName.trim(),
-      headNip: value.headNip.trim(),
       considering: value.considering.map((item) => item.trim()).filter(Boolean),
       budgetReference: value.budgetReference.trim(),
     };

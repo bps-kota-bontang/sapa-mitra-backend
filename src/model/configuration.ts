@@ -2,7 +2,6 @@ export type TypeConfiguration = "AUTHORITY" | "REGION" | "RATE" | "SK";
 
 export interface SKConfiguration {
   headName: string;
-  headNip: string;
   considering: string[];
   budgetReference: string;
 }
